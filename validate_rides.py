@@ -25,8 +25,15 @@ def problem_with(row):
 
 
 def validate(path):
-    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    try:
+        df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    except pd.errors.EmptyDataError as err:
+        raise FileRejected("empty CSV (no header)") from err
+    except pd.errors.ParserError as err:
+        raise FileRejected(f"malformed CSV: {err}") from err
     check_columns(df)
+    if df.empty:
+        raise FileRejected("CSV has a header but no data rows")
 
     df["source_file"] = path
     df["source_line"] = df.index + 2          # line 1 is the header
@@ -46,10 +53,11 @@ if __name__ == "__main__":
         print("Nothing was published.")
         sys.exit(1)
 
+    if len(df) != len(accepted) + len(quarantined):
+        raise RuntimeError("counts do not reconcile")
     accepted.to_csv("output/accepted.csv", index=False)
     quarantined.to_csv("output/quarantine.csv", index=False)
     if len(quarantined):
         print(quarantined[["source_line", "ride_id", "reason"]].to_string(index=False))
         print()
     print(f"Input rows: {len(df)}  Accepted: {len(accepted)}  Quarantined: {len(quarantined)}")
-    assert len(df) == len(accepted) + len(quarantined), "counts do not reconcile"
